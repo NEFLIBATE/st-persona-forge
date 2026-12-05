@@ -52,6 +52,11 @@ await page.route('**/api/avatars/upload',async route=>{
 try {
  await page.goto(`http://127.0.0.1:${server.address().port}`);
  await page.getByText('打开用户设定生成器',{exact:true}).click();
+ assert.equal(await page.locator('#pf-create-section').isVisible(),true);
+ assert.equal(await page.locator('#pf-editor-section').isVisible(),true);
+ assert.equal(await page.locator('#pf-draft-section').isVisible(),false);
+ assert.equal(await page.locator('#pf-detail-search').isVisible(),false);
+ assert.equal(await page.locator('#pf-ref-card').isVisible(),false);
  // Old free-text values survive migration to the new gender selector.
  assert.equal(await page.locator('#pf-gender').inputValue(),'自定义');
  assert.equal(await page.locator('#pf-genderCustom').inputValue(),'旧版自填性别');
@@ -123,6 +128,7 @@ try {
  // Old detail facts migrate intact. Filters are views, never generation exclusions.
  assert.equal(await page.locator('#pf-detail-features').inputValue(),'旧版灰瞳');
  assert.equal(await page.locator('#pf-detail-count').textContent(),`2/${DETAIL_FIELDS.length} 已填写`);
+ await page.locator('#pf-character-details > summary').click();
  await page.locator('#pf-detail-filled').check();
  assert.equal(await page.locator('.pf-detail-panel textarea:visible').count(),2);
  await page.locator('#pf-detail-search').fill('灰瞳');
@@ -153,6 +159,7 @@ try {
  assert.equal(await page.locator('#pf-detail-features').inputValue(),'');
  await page.locator('#pf-clear-details').click();assert.equal(await page.locator('#pf-detail-features').inputValue(),'DETAIL_VALUE_features');
  assert.equal(await page.locator('#pf-detail-count').textContent(),`${DETAIL_FIELDS.length}/${DETAIL_FIELDS.length} 已填写`);
+ await page.locator('#pf-generation-settings > summary').click();
  await page.locator('#pf-length').selectOption('ultra');
  await page.locator('#pf-detail-search').fill('声音');
  await page.locator('#pf-template').click();
@@ -164,9 +171,10 @@ try {
  await page.screenshot({path:path.join(artifacts, 'fullpage-desktop.png')});
  // Full-page layout is isolated from hostile themes and transformed page ancestors.
  assert.deepEqual(await page.locator('#pf-overlay').evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,modal:el.matches(':modal')};}),{x:0,y:0,width:1360,height:1000,modal:true});
- assert.equal(await page.locator('#pf-name').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 28, 21)');
+ assert.equal(await page.locator('#pf-name').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(252, 253, 249)');
  assert.equal(await page.evaluate(()=>document.body.style.overflow),'hidden');
  // Native export round trip, preserving macros and no active-persona override.
+ await page.locator('#pf-file-tools > summary').click();
  const downloaded=page.waitForEvent('download');await page.locator('#pf-export').click();const d=await downloaded;
  const json=JSON.parse(await fs.readFile(await d.path(),'utf8'));assert.equal(Object.values(json.personas)[0],'林澈');assert.equal(json.default_persona,undefined);
  await page.locator('#pf-install').click();await page.locator('#pf-status').filter({hasText:'已新增'}).waitFor();
@@ -211,20 +219,41 @@ try {
  await page.locator('#pf-file').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({name:'<img src=x onerror=alert(1)>',description:'<script>window.hacked=true</script> {{user}}'}))});
  await page.locator('#pf-status').filter({hasText:'已读取1条'}).waitFor();assert.equal(await page.evaluate(()=>window.hacked),undefined);
  assert.equal(await page.locator('#pf-description').inputValue(),'<script>window.hacked=true</script> {{user}}');
+ await page.locator('#pf-show-preview').click();
+ assert.equal(await page.locator('#pf-preview-name').textContent(),'<img src=x onerror=alert(1)>');
+ assert.equal(await page.locator('#pf-preview-description').textContent(),'<script>window.hacked=true</script> {{user}}');
+ assert.equal(await page.locator('#pf-editor-preview :is(img,script)').count(),0);
+ assert.equal(await page.locator('#pf-description').isVisible(),false);
+ await page.locator('#pf-show-editor').click();
+ assert.equal(await page.locator('#pf-description').inputValue(),'<script>window.hacked=true</script> {{user}}');
  await page.locator('#pf-close').click();await page.getByText('打开用户设定生成器',{exact:true}).click();
  assert.match(await page.locator('#pf-description').inputValue(),/window.hacked/);
  assert.equal(await page.locator('#pf-raw-output').inputValue(),diagnosticResponse);
  assert.equal(await page.locator('#pf-detail-features').inputValue(),'DETAIL_VALUE_features');
  assert.equal(await page.locator('#pf-detail-count').textContent(),`${DETAIL_FIELDS.length}/${DETAIL_FIELDS.length} 已填写`);
+ await page.locator('#pf-nav-drafts').click();
+ assert.equal(await page.locator('#pf-nav-drafts').getAttribute('aria-current'),'page');
+ assert.equal(await page.locator('#pf-create-section').isVisible(),false);
+ await page.locator('#pf-draft-search').fill('no-such-draft');
+ assert.equal(await page.locator('#pf-drafts .pf-empty').textContent(),'没有匹配的草稿。');
+ await page.locator('#pf-draft-search').fill('林澈');
+ await page.locator('#pf-drafts').getByText('林澈',{exact:true}).first().click();
+ assert.equal(await page.locator('#pf-out-name').inputValue(),'林澈');
+ assert.equal(await page.locator('#pf-nav-editor').getAttribute('aria-current'),'page');
  // Read native personas into a draft, create a separate persona and explicitly select it.
+ await page.locator('#pf-nav-drafts').click();
  await page.locator('summary').filter({hasText:'从酒馆读取已有用户设定'}).click();
  await page.locator('#pf-existing').selectOption('original');await page.locator('#pf-load-existing').click();
  assert.equal(await page.locator('#pf-description').inputValue(),'原有设定内容');
+ await page.locator('#pf-avatar-settings > summary').click();
  await page.locator('#pf-activate').check();await page.locator('#pf-install').click();await page.locator('#pf-status').filter({hasText:'已新增'}).waitFor();
  assert.equal(await page.evaluate(()=>Object.keys(fixture.power.personas).length),3);assert.notEqual(await page.evaluate(()=>fixture.selected),'original');
  assert.equal(await page.evaluate(()=>fixture.power.persona_descriptions.original.description),'原有设定内容');
  // Exercise the chat API with explicit current-character context.
- await page.locator('summary').filter({hasText:'生成参考与连接'}).click();await page.locator('#pf-mode').selectOption('chat');await page.locator('#pf-reference-panel > summary').click();await page.locator('#pf-characterContext').check();
+ await page.locator('#pf-nav-create').click();
+ await page.locator('#pf-mode').selectOption('chat');
+ await page.locator('#pf-story-references > summary').click();
+ await page.locator('#pf-reference-panel > summary').click();await page.locator('#pf-characterContext').check();
  await page.locator('#pf-generate').click();await page.locator('#pf-status').filter({hasText:'生成完成'}).waitFor();
  assert.ok((await page.evaluate(()=>fixture.requests.at(-1))).quietPrompt.includes('CHARACTER SECRET'));
  assert.equal(await page.locator('#pf-out-name').inputValue(),'上下文用户');
@@ -292,8 +321,9 @@ try {
  assert.equal(await page.locator('#pf-ref-npcs textarea').nth(1).inputValue(),'曾一起学过识字的邻居');
  await page.setViewportSize({width:393,height:800});
  await page.locator('#pf-ref-npcs').scrollIntoViewIfNeeded();
- assert.equal(await page.locator('.pf-body').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ assert.equal(await page.locator('#pf-create-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
  await page.screenshot({path:path.join(artifacts,'references-mobile.png')});
+ await page.setViewportSize({width:1360,height:1000});
  await page.locator('#pf-reference-panel > summary').click();
  // Preview only visible messages, explicitly add them to a raw request, and detect scope.
  await page.locator('#pf-reference-panel > summary').click();
@@ -372,33 +402,38 @@ try {
  for(const size of [{width:360,height:800},{width:393,height:760},{width:320,height:568},{width:800,height:360}]){
   await page.setViewportSize(size);
   await page.locator('#pf-nav-create').click();
+  assert.equal(await page.locator('#pf-editor-section').isVisible(),false);
+  const generateBeforeScroll=await page.locator('#pf-generate').boundingBox();
   await page.locator('#pf-identity-picker > summary').click();
   await page.locator('#pf-identity-category').selectOption('special');
   await page.locator('#pf-identity-options').getByRole('button',{name:'意外穿越的外来者',exact:true}).click();
   assert.equal(await page.locator('#pf-identity').inputValue(),'意外穿越的外来者');
-  assert.equal(await page.locator('.pf-body').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  assert.equal(await page.locator('#pf-create-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  assert.deepEqual(await page.locator('#pf-generate').boundingBox(),generateBeforeScroll);
   if(size.width===393)await page.screenshot({path:path.join(artifacts,'fullpage-mobile-picker.png')});
   await page.locator('#pf-identity-picker > summary').click();
   assert.equal(await page.locator('.pf-window').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   assert.equal(await page.locator('.pf-body').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
   const rect=await page.locator('#pf-overlay').boundingBox();assert.ok(Math.abs(rect.height-size.height)<=1);assert.equal(rect.y,0);
   await page.locator('#pf-nav-editor').click();assert.ok(await page.locator('#pf-out-name').isVisible());
+  assert.equal(await page.locator('#pf-create-section').isVisible(),false);
   await page.locator('#pf-install').scrollIntoViewIfNeeded();assert.ok(await page.locator('#pf-install').isVisible());
-  await page.locator('#pf-nav-drafts').click();assert.equal(await page.locator('#pf-draft-section').evaluate(el=>el.open),true);
+  await page.locator('#pf-nav-drafts').click();assert.ok(await page.locator('#pf-draft-section').isVisible());
  }
  await page.setViewportSize({width:393,height:800});
  await page.locator('#pf-nav-create').click();
  await page.screenshot({path:path.join(artifacts, 'fullpage-mobile-create.png')});
  await page.locator('#pf-detail-group-appearance > summary').click();
- await page.locator('.pf-body').evaluate(el=>{const target=el.querySelector('.pf-detail-panel');el.scrollTop+=target.getBoundingClientRect().top-el.getBoundingClientRect().top;});
- assert.equal(await page.locator('.pf-body').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+ await page.locator('#pf-create-scroll').evaluate(el=>{const target=el.querySelector('.pf-detail-panel');el.scrollTop+=target.getBoundingClientRect().top-el.getBoundingClientRect().top;});
+ assert.equal(await page.locator('#pf-create-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
  await page.screenshot({path:path.join(artifacts, 'fullpage-mobile-details.png')});
  await page.locator('#pf-template').click();
  assert.ok((await page.locator('#pf-out-name').boundingBox()).y<400);
  await page.screenshot({path:path.join(artifacts, 'fullpage-mobile-editor.png')});
  await page.locator('#pf-close').click();assert.equal(await page.evaluate(()=>document.body.style.overflow),'');
  await page.getByText('打开用户设定生成器',{exact:true}).click();
- assert.equal(await page.locator('#pf-page-content').evaluate(el=>el.scrollTop),0);
+ assert.equal(await page.locator('#pf-nav-editor').getAttribute('aria-current'),'page');
+ assert.equal(await page.locator('#pf-editor-scroll').evaluate(el=>el.scrollTop),0);
  await page.keyboard.press('Escape');assert.equal(await page.locator('#pf-overlay').isVisible(),false);
  assert.deepEqual(errors,[]);
  // Capture documentation previews with fictional sample data after the regressions.
@@ -411,13 +446,18 @@ try {
  await preview.locator('#pf-traits').fill('温和、慢热、善于观察、嘴硬心软');
  await preview.locator('#pf-relation').fill('因旧书里的一封留言相识');
  await preview.locator('#pf-keywords').fill('喜欢雨天和植物。正在寻找一本失踪多年的手写日记；遇到未知情况先观察，不擅长正面冲突。');
+ await preview.locator('#pf-character-details > summary').click();
  await preview.locator('#pf-clear-details').click();
+ await preview.locator('#pf-character-details > summary').click();
  await preview.locator('#pf-template').click();
- await preview.locator('#pf-nav-create').click();
- await preview.screenshot({path:path.join(artifacts,'forest-desktop.png')});
+ await preview.locator('#pf-create-scroll').evaluate(el=>el.scrollTop=0);
+ await preview.screenshot({path:path.join(artifacts,'spring-desktop.png')});
+ await preview.locator('#pf-nav-editor').click();
+ await preview.locator('#pf-show-preview').click();
+ await preview.screenshot({path:path.join(artifacts,'spring-preview.png')});
  await preview.setViewportSize({width:393,height:800});
  await preview.locator('#pf-nav-create').click();
- await preview.screenshot({path:path.join(artifacts,'forest-mobile.png')});
+ await preview.screenshot({path:path.join(artifacts,'spring-mobile.png')});
  await preview.close();
- console.log(JSON.stringify({passed:true,artifacts,checks:['marker text generation','truncated JSON recovery and warning','malformed JSON recovery','invalid response preserves editor','raw response persistence and download','one model call per click','120 optional detail inputs','facts in template and AI request','detail clear and undo','detail persistence','full dossier length','desktop mount','64 selectable world templates plus custom','192 professions','120 multi-select traits','120 relationship options','search, categories and more choices','theme recommendations preserve user input','gender dropdown','custom gender','legacy gender migration','template','draft','native JSON export','actual browser multipart upload','no auto-switch by default','upload failure preserves persona count','AI failure preserves editor','AI object API','opt-in character context','shallow cards and chosen greeting','native and embedded books','NPCs across books','missing lore preserves editor','card type auto and manual','selected chat excerpts','chat consent reset','no duplicate quiet-mode chat','JSON import/XSS','reopen persistence','full-viewport native modal','hostile theme isolation','transformed body isolation','320/360/393px and landscape layouts','section navigation','reduced viewport height','scroll restoration','automatic editor reveal','Escape close'],uploads,pageErrors:errors},null,2));
+ console.log(JSON.stringify({passed:true,artifacts,checks:['marker text generation','truncated JSON recovery and warning','malformed JSON recovery','invalid response preserves editor','raw response persistence and download','one model call per click','120 optional detail inputs','facts in template and AI request','detail clear and undo','detail persistence','full dossier length','desktop mount','64 selectable world templates plus custom','192 professions','120 multi-select traits','120 relationship options','search, categories and more choices','theme recommendations preserve user input','gender dropdown','custom gender','legacy gender migration','template','draft','native JSON export','actual browser multipart upload','no auto-switch by default','upload failure preserves persona count','AI failure preserves editor','AI object API','opt-in character context','shallow cards and chosen greeting','native and embedded books','NPCs across books','missing lore preserves editor','card type auto and manual','selected chat excerpts','chat consent reset','no duplicate quiet-mode chat','JSON import/XSS','read-only preview preserves text','draft search and load','reopen persistence','full-viewport native modal','hostile theme isolation','transformed body isolation','320/360/393px and landscape layouts','section navigation','sticky actions while scrolling','reduced viewport height','editor position on reopen','automatic editor reveal','Escape close'],uploads,pageErrors:errors},null,2));
 } catch(e){console.log(await page.locator('#pf-status').textContent());console.log(await page.evaluate(()=>({modelCalls:fixture.requests.length})));console.log(errors);await page.screenshot({path:path.join(artifacts, 'fullpage-failure.png')});throw e;} finally {await browser.close();server.close();}
