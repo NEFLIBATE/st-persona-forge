@@ -40,11 +40,12 @@ function settings() {
 function syncGenderField() { $('gender-custom-field').hidden = $('gender').value !== '自定义'; }
 function syncThemeField() { $('theme-custom-field').hidden = $('theme').value !== 'custom'; }
 function choicePanel(kind) {
-    const groups = CHOICE_GROUPS[kind], count = groups.reduce((total, group) => total + group.items.length, 0);
-    return `<details class="pf-choice-panel" id="pf-${kind}-picker"><summary>从 ${count} 个${kind === 'identity' ? '身份／职业' : kind === 'traits' ? '性格关键词' : '关系'}中选择 <small>${kind === 'traits' ? '可多选' : '点选填入'}</small></summary>
+    const groups = CHOICE_GROUPS[kind];
+    const labels = { identity: '浏览职业', traits: '浏览性格关键词', relation: '浏览关系范例' };
+    return `<details class="pf-choice-panel" id="pf-${kind}-picker"><summary>${labels[kind]} <small>${kind === 'traits' ? '可多选' : ''}</small></summary><div class="pf-grid">
       <label class="pf-field"><span>搜索选项</span><input id="pf-${kind}-search" type="search" maxlength="100" placeholder="搜索名称或分类"></label>
       <label class="pf-field"><span>筛选分类</span><select id="pf-${kind}-category" aria-label="${kind}选项分类">${kind === 'identity' ? '<option value="recommended">当前题材推荐</option>' : ''}<option value="all">全部分类</option>${groups.map(group => `<option value="${group.id}">${group.label}</option>`).join('')}</select></label>
-      <p class="pf-muted">${kind === 'traits' ? '点击可添加或取消，手写关键词会保留。不同倾向可以组合，请检查是否符合人物。' : '点击选项会替换上方这一项；可继续手动补充。浏览或切换分类不会修改已填内容。'}</p>
+      </div>
       <div class="pf-choice-list" id="pf-${kind}-options" role="group" aria-label="${kind}候选选项"></div><p class="pf-muted" id="pf-${kind}-results" role="status" aria-live="polite"></p>${button(kind + '-more', '显示更多', 'pf-small')}
     </details>`;
 }
@@ -71,13 +72,11 @@ function renderChoices(kind) {
 }
 function detailPanel() {
     return `<section class="pf-detail-panel" aria-labelledby="pf-detail-heading">
-      <div class="pf-detail-heading"><strong id="pf-detail-heading">超细人物档案</strong><small id="pf-detail-count">0/${DETAIL_FIELDS.length}</small>${button('clear-details', '清空细节', 'pf-small')}</div>
-      <p class="pf-muted">12 类、120 项均为选填，不必全部填写。先确定核心，再补充让人物鲜活的细节；示例不会自动写入设定。</p>
-      <label class="pf-field"><span>搜索细节</span><input id="pf-detail-search" type="search" maxlength="100" placeholder="搜索字段或已填内容，例如：声音、恐惧、旧友"></label>
-      <div class="pf-detail-tools"><label class="pf-check"><input id="pf-detail-filled" type="checkbox">只看已填写</label>${button('expand-details', '展开全部', 'pf-small')}${button('collapse-details', '收起全部', 'pf-small')}</div>
-      <label class="pf-field"><span>快速定位分组</span><select id="pf-detail-jump" aria-label="快速定位细节分组"><option value="">选择分组…</option>${DETAIL_GROUPS.map((group, index) => `<option value="${group.id}">${String(index + 1).padStart(2, '0')} ${group.label}</option>`).join('')}</select></label>
+      <div class="pf-grid"><label class="pf-field"><span>搜索细节</span><input id="pf-detail-search" type="search" maxlength="100" placeholder="例如：声音、恐惧、旧友"></label>
+      <label class="pf-field"><span>快速定位分组</span><select id="pf-detail-jump"><option value="">选择分组…</option>${DETAIL_GROUPS.map(group => `<option value="${group.id}">${group.label}</option>`).join('')}</select></label></div>
+      <div class="pf-detail-tools"><label class="pf-check"><input id="pf-detail-filled" type="checkbox">只看已填写</label>${button('expand-details', '展开全部', 'pf-small')}${button('collapse-details', '收起全部', 'pf-small')}${button('clear-details', '清空细节', 'pf-small')}</div>
       <p class="pf-muted" id="pf-detail-results" role="status" aria-live="polite"></p>
-      ${DETAIL_GROUPS.map((group, index) => `<details class="pf-details" id="pf-detail-group-${group.id}"><summary><span>${String(index + 1).padStart(2, '0')} ${group.label}</span> <small id="pf-detail-count-${group.id}"></small></summary>${group.fields.map(([key, label, placeholder]) => `<label class="pf-field" id="pf-detail-field-${key}"><span>${label}</span><textarea id="pf-detail-${key}" rows="2" maxlength="1000" placeholder="${placeholder}"></textarea></label>`).join('')}</details>`).join('')}</section>`;
+      ${DETAIL_GROUPS.map(group => `<details class="pf-details" id="pf-detail-group-${group.id}"><summary><span>${group.label}</span> <small id="pf-detail-count-${group.id}"></small></summary><div class="pf-grid">${group.fields.map(([key, label, placeholder]) => `<label class="pf-field" id="pf-detail-field-${key}"><span>${label}</span><textarea id="pf-detail-${key}" rows="2" maxlength="1000" placeholder="${placeholder}"></textarea></label>`).join('')}</div></details>`).join('')}</section>`;
 }
 function filterDetails() {
     const query = $('detail-search').value.trim().toLocaleLowerCase();
@@ -143,11 +142,25 @@ function syncEditor() {
     $('count').textContent = `${state.current.description.length.toLocaleString()} 字符`;
     queueSave();
 }
+function setEditorView(preview) {
+    const { name, title, description } = readEditor();
+    if (preview) {
+        $('preview-name').textContent = name || '未命名设定';
+        $('preview-title').textContent = title;
+        $('preview-title').hidden = !title;
+        $('preview-description').textContent = description || '填写设定描述后，即可在这里阅读。';
+    }
+    $('editor-form').hidden = preview;
+    $('editor-preview').hidden = !preview;
+    $('show-preview').setAttribute('aria-pressed', String(preview));
+    $('show-editor').setAttribute('aria-pressed', String(!preview));
+}
 function setEditor(persona) {
     $('out-name').value = persona.name || '';
     $('out-title').value = persona.title || '';
     $('description').value = persona.description || '';
     syncEditor();
+    setEditorView(!$('editor-preview').hidden);
 }
 function snapshot(persona = state.current) {
     if (!persona?.name?.trim() || !persona?.description?.trim()) return;
@@ -162,10 +175,8 @@ function replaceEditor(persona) { snapshot(readEditor()); setEditor(persona); }
 function setBusy(value) {
     busy = value;
     root.querySelectorAll('input,select,textarea,button').forEach(el => {
-        if (!['pf-close', 'pf-open-help', 'pf-nav-create', 'pf-nav-editor', 'pf-nav-drafts'].includes(el.id)) el.disabled = value;
+        if (!el.matches('.pf-nav button, #pf-close, #pf-show-editor, #pf-show-preview')) el.disabled = value;
     });
-    root.setAttribute('aria-busy', String(value));
-    $('generate').textContent = value ? '正在生成…' : '✦ AI 生成／完善';
 }
 async function guard(action) { try { await action(); } catch (e) { report(e); } }
 function download(data, name, type) {
@@ -189,17 +200,36 @@ async function refreshPersonas() {
 }
 function renderDrafts() {
     const list = $('drafts'); list.replaceChildren();
-    $('draft-count').textContent = `${state.drafts.length}/50`;
-    if (!state.drafts.length) { const empty = document.createElement('p'); empty.className = 'pf-muted'; empty.textContent = '保存喜欢的版本；替换当前内容时也会自动留存。'; list.append(empty); return; }
-    for (const item of state.drafts) {
-        if (!item?.persona) continue;
+    const drafts = state.drafts.filter(item => item?.persona);
+    const query = $('draft-search').value.trim().toLocaleLowerCase();
+    const matches = drafts.filter(({ persona }) => [persona.name, persona.title, persona.description]
+        .some(value => String(value || '').toLocaleLowerCase().includes(query)));
+    $('draft-count').textContent = query ? `${matches.length}/${drafts.length} 条匹配` : `${drafts.length}/50 份`;
+    if (!matches.length) {
+        const empty = document.createElement('p'); empty.className = 'pf-empty';
+        empty.textContent = drafts.length ? '没有匹配的草稿。' : '暂无草稿。在编辑区点击「保存草稿」可留存当前版本。';
+        list.append(empty);
+    }
+    for (const item of matches) {
         const row = document.createElement('div'); row.className = 'pf-draft';
         const load = document.createElement('button'); load.type = 'button'; load.className = 'pf-draft-load';
-        const name = document.createElement('strong'); name.textContent = item.persona.name;
-        const date = document.createElement('small'); date.textContent = new Date(item.date).toLocaleString();
-        load.append(name, date); load.addEventListener('click', () => { if (busy) return; guard(() => { replaceEditor(normalizePersona(item.persona)); goToPart('editor'); status('已载入草稿。'); }); });
+        const name = document.createElement('strong'); name.textContent = item.persona.name || '未命名设定';
+        const metadata = document.createElement('small');
+        const date = new Date(item.date);
+        metadata.textContent = [item.persona.title, Number.isFinite(date.getTime()) ? date.toLocaleString() : ''].filter(Boolean).join(' · ');
+        const excerpt = document.createElement('span'); excerpt.textContent = String(item.persona.description || '').slice(0, 160);
+        load.append(name, metadata, excerpt);
+        load.addEventListener('click', () => {
+            if (busy) return;
+            guard(() => { replaceEditor(normalizePersona(item.persona)); setEditorView(false); goToPart('editor', true); status('已载入草稿。'); });
+        });
         const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'pf-button pf-small'; remove.textContent = '删除';
-        remove.addEventListener('click', () => { if (busy) return; state.drafts = state.drafts.filter(x => x.id !== item.id); persist(); renderDrafts(); });
+        remove.setAttribute('aria-label', `删除草稿：${name.textContent}`);
+        remove.addEventListener('click', () => {
+            if (busy) return;
+            state.drafts = state.drafts.filter(x => x?.id !== item.id); persist(); renderDrafts();
+            $('draft-search').focus({ preventScroll: true });
+        });
         row.append(load, remove); list.append(row);
     }
 }
@@ -238,9 +268,9 @@ async function generate() {
 async function placeholderAvatar(name) {
     const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 600;
     const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 400, 600); gradient.addColorStop(0, '#315b3d'); gradient.addColorStop(1, '#0c2116');
+    const gradient = ctx.createLinearGradient(0, 0, 400, 600); gradient.addColorStop(0, '#e2edce'); gradient.addColorStop(1, '#a9cfb8');
     ctx.fillStyle = gradient; ctx.fillRect(0, 0, 400, 600);
-    ctx.fillStyle = '#c5ebc9'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '140px sans-serif';
+    ctx.fillStyle = '#254c3a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '140px sans-serif';
     ctx.fillText(Array.from(name)[0] || 'P', 200, 275);
     ctx.font = '20px sans-serif'; ctx.fillText('PERSONA FORGE', 200, 480);
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('无法创建头像，请选择本地图片。')), 'image/png'));
@@ -286,14 +316,20 @@ async function installPersona() {
 function syncViewport() {
     root.style.setProperty('--pf-viewport-height', `${Math.round(window.visualViewport?.height || window.innerHeight)}px`);
 }
-function goToPart(part) {
-    const target = $(part === 'drafts' ? 'draft-section' : `${part}-section`);
-    if (part === 'drafts') target.open = true;
-    const scroller = $('page-content');
-    scroller.scrollTo({ top: target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop, behavior: 'instant' });
-    root.querySelectorAll('.pf-nav button').forEach(button => button.setAttribute('aria-current', String(button.id === `pf-nav-${part}`)));
+function goToPart(part, focus = false) {
+    root.dataset.part = part;
+    for (const button of root.querySelectorAll('.pf-nav button')) {
+        if (button.id === `pf-nav-${part}`) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+    }
+    if (focus) {
+        $(`${part}-scroll`).scrollTop = 0;
+        if (root.open) $(`${part}-heading`).focus({ preventScroll: true });
+    }
 }
-function revealEditor() { if (window.matchMedia('(max-width: 760px)').matches) goToPart('editor'); }
+function revealEditor() {
+    if (window.matchMedia('(max-width: 900px)').matches) goToPart('editor', true);
+}
 function open() {
     if (root.open) return;
     previousFocus = document.activeElement;
@@ -303,11 +339,11 @@ function open() {
     root.hidden = false; root.classList.remove('pf-hidden');
     if (typeof root.showModal === 'function') root.showModal();
     else root.setAttribute('open', '');
-    $('page-content').scrollTop = 0;
     playContext.onOpen();
     if (!busy && ($('reference-panel').open || state.references.card || state.form.characterContext)) guard(references.refresh);
     const connected = context().onlineStatus && context().onlineStatus !== 'no_connection';
     $('connection').textContent = connected ? '模型已连接' : '未连接模型 · 可用模板';
+    $('connection').classList.toggle('pf-connected', Boolean(connected));
     refreshPersonas(); $('close').focus({ preventScroll: true });
 }
 function close() {
@@ -326,46 +362,101 @@ function initialize() {
     state = settings();
     const pageHost = document.createElement('div'); pageHost.id = 'pf-host';
     const shadow = pageHost.attachShadow({ mode: 'open' });
-    const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = new URL('./style.css?v=1.8.0', import.meta.url).href;
+    const sheet = document.createElement('link'); sheet.rel = 'stylesheet'; sheet.href = new URL('./style.css?v=1.9.0', import.meta.url).href;
     const critical = document.createElement('style');
-    critical.textContent = ':host{all:initial}:where(dialog#pf-overlay){position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#0b1914;color:#ecf5ef}dialog#pf-overlay[hidden]{display:none!important}';
+    critical.textContent = ':host{all:initial}:where(dialog#pf-overlay){position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100dvh;background:#f0f5ea;color:#213a31}dialog#pf-overlay[hidden]{display:none!important}';
     shadow.append(critical, sheet);
     root = document.createElement('dialog'); root.id = 'pf-overlay'; root.className = 'pf-hidden'; root.hidden = true;
+    root.lang = 'zh-Hans';
     root.setAttribute('aria-labelledby', 'pf-heading');
     shadow.append(root); document.body.append(pageHost);
     window.visualViewport?.addEventListener('resize', syncViewport);
     window.addEventListener('resize', syncViewport);
     root.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    root.dataset.part = 'create';
     root.innerHTML = `<section class="pf-window">
-      <header class="pf-header"><div class="pf-brand"><span class="pf-brand-mark" aria-hidden="true"><svg viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 37V19M18 29C7 30 5 23 5 18c8 0 13 4 13 11ZM18 23c11 0 14-8 13-15-9 0-13 6-13 15Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="m18 29-7-6m7 0 8-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span><div class="pf-brand-copy"><div class="pf-eyebrow">PERSONA FORGE / 用户设定工坊</div><h2 id="pf-heading">用户设定工坊</h2><p>创建自己的故事身份 <span id="pf-connection" class="pf-connection"></span></p></div></div>${button('close', '返回酒馆 ×', 'pf-close')}</header>
-      <nav class="pf-nav" aria-label="页面导航">${button('nav-create', '01 创作设定')}${button('nav-editor', '02 编辑与导出')}${button('nav-drafts', '草稿架')}</nav>
-      <div class="pf-body" id="pf-page-content"><div class="pf-controls" id="pf-create-section">
-      <div class="pf-section-heading"><span>01 / 创作方向</span><small>空白项交给 AI</small></div>
-      <div class="pf-grid"><label class="pf-field"><span>世界题材</span><select id="pf-theme"></select></label>${field('name', '姓名', '留空则自动取名', 120)}${field('age', '年龄', '例如：25', 80)}<label class="pf-field"><span>性别</span><select id="pf-gender"></select></label></div>
-      <label class="pf-field" id="pf-theme-custom-field" hidden><span>自定义世界题材</span><input id="pf-themeCustom" maxlength="100" placeholder="例如：海底古城与蒸汽机械共存的世界"></label>
-      <label class="pf-field" id="pf-gender-custom-field" hidden><span>自定义性别</span><input id="pf-genderCustom" maxlength="100" placeholder="填写性别，或留空由 AI 设定"></label>
-      ${field('identity', '身份／职业', '例如：隐瞒身份的旅行医师')}${choicePanel('identity')}${field('traits', '性格关键词', '例如：慢热、嘴硬心软、警惕心强')}${choicePanel('traits')}${field('relation', '与对方角色的关系', '例如：失联后重逢的旧友')}${choicePanel('relation')}
-      ${referencesPanel()}
-      ${playContextPanel()}
-      <label class="pf-field"><span>背景、能力与其他要求</span><textarea id="pf-keywords" rows="3" maxlength="4000" placeholder="想保留的经历、弱点、目标、世界规则…"></textarea></label>
-      ${detailPanel()}
-      <div class="pf-grid"><label class="pf-field"><span>输出语言</span><select id="pf-language"><option>简体中文</option><option>繁體中文</option><option>English</option></select></label><label class="pf-field"><span>设定篇幅</span><select id="pf-length"><option value="short">精简</option><option value="standard">标准</option><option value="detailed">详细</option><option value="dossier">完整档案</option><option value="ultra">超细档案 · 2800–4000字</option></select></label></div>
-      <details class="pf-details"><summary>生成参考与连接</summary><label class="pf-field"><span>生成模式</span><select id="pf-mode"><option value="raw">独立创作</option><option value="chat">沿用聊天与预设</option></select></label><p class="pf-muted">AI 使用酒馆当前连接和模型参数。上下文模式会把当前聊天、用户设定等参考内容发送给该模型；独立模式可在「预览当前聊天」中勾选加入消息摘录。</p></details>
-      <div class="pf-actions">${button('generate', '✦ AI 生成／完善', 'pf-primary')}${button('template', '免 API 中文模板')}</div>
-      <p class="pf-muted">AI 生成会参考编辑器已有内容。想从头创作时，先点“新建设定”。</p>
-      <details class="pf-details"><summary>从酒馆读取已有用户设定</summary><select id="pf-existing" aria-label="已有用户设定"></select><div class="pf-actions">${button('load-existing', '读取到编辑器')}${button('refresh', '刷新列表')}</div><p class="pf-muted">读取后可完善并保存为新设定。</p></details>
-      <details class="pf-details" id="pf-draft-section"><summary>草稿架 <span id="pf-draft-count">0/50</span></summary><div id="pf-drafts"></div></details>
-      </div><div class="pf-editor" id="pf-editor-section">
-      <div class="pf-section-heading"><span>02 / 你的用户设定</span>${button('new', '新建设定', 'pf-small')}</div>
-      <div class="pf-grid">${field('out-name', '设定姓名', '用于酒馆显示', 120)}${field('out-title', '列表标签', '可选，例如：现代 · 旧友', 160)}</div>
-      <label class="pf-field pf-description-field"><span>设定描述 <small id="pf-count">0 字符</small></span><textarea id="pf-description" maxlength="${MAX_DESCRIPTION}" placeholder="生成的设定会出现在这里，也可以直接粘贴或手动编写。支持 {{user}} 和 {{char}} 宏。"></textarea></label>
-      <div class="pf-avatar-row"><img id="pf-avatar-preview" alt="待新增的用户头像" hidden><label class="pf-field"><span>头像（可选，本地图片）</span><input id="pf-avatar" type="file" accept="image/png,image/jpeg,image/webp"></label>${button('clear-avatar', '移除', 'pf-small')}</div>
-      <label class="pf-check"><input id="pf-activate" type="checkbox">新增后切换为当前用户设定</label>
-      <div class="pf-actions">${button('install', '新增到酒馆', 'pf-primary')}${button('save', '保存草稿')}${button('copy', '复制描述')}</div>
-      <div class="pf-actions pf-export">${button('export', '导出酒馆 JSON')}${button('txt', '导出 TXT')}${button('import', '导入 JSON')}<input id="pf-file" type="file" accept=".json,application/json" hidden></div>
-      <details class="pf-details" id="pf-model-output"><summary>上次模型原始输出</summary><p class="pf-muted">遇到格式异常时可查看或下载，用于找回模型已经生成的内容。最多保留100000字符。</p><p class="pf-muted" id="pf-raw-info"></p><textarea id="pf-raw-output" rows="5" readonly aria-label="上次模型原始输出"></textarea><div class="pf-actions">${button('download-output', '下载原始输出')}</div></details>
-      <details class="pf-details"><summary id="pf-open-help">使用说明</summary><p>生成后检查姓名和描述，点击“新增到酒馆”即可创建独立用户设定。无头像时会自动创建姓名首字头像。JSON 可在酒馆“用户设定管理 → 恢复”中导入；头像不包含在 JSON 内。模板按钮提供中文起稿，AI 按所选语言创作。</p><p>草稿保存在酒馆设置内，头像只保留到关闭或刷新页面前；需要迁移时请导出 JSON。新增后切换可能触发酒馆自身的首条消息刷新或自动锁定行为。</p></details>
-      </div></div><footer><span class="pf-status" id="pf-status" role="status" aria-live="polite">准备好开始一个新身份。</span><span class="pf-version">v1.8.0</span></footer>
+      <header class="pf-header">
+        <div class="pf-brand">
+          <span class="pf-brand-mark" aria-hidden="true"><svg viewBox="0 0 36 44" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 37V19M18 29C7 30 5 23 5 18c8 0 13 4 13 11ZM18 23c11 0 14-8 13-15-9 0-13 6-13 15Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="m18 29-7-6m7 0 8-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span>
+          <div><h2 id="pf-heading">用户设定工坊</h2><span class="pf-brand-caption">Persona Forge</span></div>
+        </div>
+        <div class="pf-header-actions"><span id="pf-connection" class="pf-connection"></span>${button('close', '返回酒馆', 'pf-close')}</div>
+      </header>
+      <div class="pf-workspace">
+        <nav class="pf-nav" aria-label="工作区">
+          <button type="button" class="pf-button" id="pf-nav-create" aria-controls="pf-create-section" aria-current="page">创作设定</button>
+          <button type="button" class="pf-button" id="pf-nav-editor" aria-controls="pf-editor-section">编辑设定</button>
+          <button type="button" class="pf-button" id="pf-nav-drafts" aria-controls="pf-draft-section">草稿与读取</button>
+        </nav>
+        <main class="pf-body" id="pf-page-content">
+          <section class="pf-panel pf-controls" id="pf-create-section" aria-labelledby="pf-create-heading">
+            <div class="pf-section-heading"><div><h3 id="pf-create-heading" tabindex="-1">创作方向</h3><p>写下想保留的人物设定，空白项可交给 AI。</p></div></div>
+            <div class="pf-scroll" id="pf-create-scroll">
+              <div class="pf-grid">
+                <label class="pf-field"><span>世界题材</span><select id="pf-theme"></select></label>${field('name', '姓名', '留空则自动取名', 120)}
+                <label class="pf-field pf-wide" id="pf-theme-custom-field" hidden><span>自定义世界题材</span><input id="pf-themeCustom" maxlength="100" placeholder="例如：海底古城与蒸汽机械共存的世界"></label>
+                ${field('age', '年龄', '例如：25', 80)}<label class="pf-field"><span>性别</span><select id="pf-gender"></select></label>
+                <label class="pf-field pf-wide" id="pf-gender-custom-field" hidden><span>自定义性别</span><input id="pf-genderCustom" maxlength="100" placeholder="填写性别，或留空由 AI 设定"></label>
+              </div>
+              <div class="pf-form-block">${field('identity', '身份／职业', '例如：古籍修复师')}${choicePanel('identity')}</div>
+              <div class="pf-form-block">${field('traits', '性格关键词', '例如：慢热、嘴硬心软')}${choicePanel('traits')}</div>
+              <div class="pf-form-block">${field('relation', '与对方角色的关系', '例如：失联后重逢的旧友')}${choicePanel('relation')}</div>
+              <label class="pf-field"><span>背景、能力与其他要求</span><textarea id="pf-keywords" rows="3" maxlength="4000" placeholder="想保留的经历、弱点、目标或世界规则…"></textarea></label>
+              <div class="pf-disclosures">
+                <details class="pf-disclosure" id="pf-character-details"><summary><span id="pf-detail-heading">超细人物档案</span><small id="pf-detail-count">0/${DETAIL_FIELDS.length}</small></summary>${detailPanel()}</details>
+                <details class="pf-disclosure" id="pf-story-references"><summary>剧情参考</summary>${referencesPanel()}${playContextPanel()}</details>
+                <details class="pf-disclosure" id="pf-generation-settings"><summary>生成参考与连接</summary>
+                  <div class="pf-grid">
+                    <label class="pf-field"><span>输出语言</span><select id="pf-language"><option>简体中文</option><option>繁體中文</option><option>English</option></select></label>
+                    <label class="pf-field"><span>设定篇幅</span><select id="pf-length"><option value="short">精简</option><option value="standard">标准</option><option value="detailed">详细</option><option value="dossier">完整档案</option><option value="ultra">超细档案 · 2800–4000字</option></select></label>
+                    <label class="pf-field pf-wide"><span>生成模式</span><select id="pf-mode"><option value="raw">独立创作</option><option value="chat">沿用聊天与预设</option></select></label>
+                  </div>
+                  <p class="pf-muted">AI 使用酒馆当前连接。沿用聊天模式会发送当前聊天上下文；独立创作可在「预览当前聊天」中选择加入消息摘录。</p>
+                </details>
+              </div>
+            </div>
+            <div class="pf-panel-footer"><div class="pf-actions">${button('generate', 'AI 生成／完善', 'pf-primary')}${button('template', '免 API 中文模板')}</div></div>
+          </section>
+          <section class="pf-panel pf-editor" id="pf-editor-section" aria-labelledby="pf-editor-heading">
+            <div class="pf-section-heading">
+              <div><h3 id="pf-editor-heading" tabindex="-1">用户设定</h3><p>检查姓名与描述，完成后新增到酒馆。</p></div>
+              ${button('new', '新建设定', 'pf-small')}
+            </div>
+            <div class="pf-scroll" id="pf-editor-scroll">
+              <div class="pf-view-switch" role="group" aria-label="设定视图">
+                <button type="button" class="pf-button" id="pf-show-editor" aria-controls="pf-editor-form" aria-pressed="true">编辑</button>
+                <button type="button" class="pf-button" id="pf-show-preview" aria-controls="pf-editor-preview" aria-pressed="false">预览</button>
+              </div>
+              <div id="pf-editor-form">
+                <div class="pf-grid">${field('out-name', '设定姓名', '用于酒馆显示', 120)}${field('out-title', '列表标签', '可选，例如：现代 · 旧友', 160)}</div>
+                <label class="pf-field pf-description-field"><span>设定描述 <small id="pf-count">0 字符</small></span><textarea id="pf-description" maxlength="${MAX_DESCRIPTION}" placeholder="生成的设定会出现在这里，也可以直接粘贴或手动编写。支持 {{user}} 和 {{char}} 宏。"></textarea></label>
+              </div>
+              <article id="pf-editor-preview" class="pf-preview" aria-label="设定预览" hidden><header><h4 id="pf-preview-name"></h4><p id="pf-preview-title" hidden></p></header><p id="pf-preview-description"></p></article>
+              <div class="pf-disclosures">
+                <details class="pf-disclosure" id="pf-avatar-settings"><summary>头像与启用</summary>
+                  <div class="pf-avatar-row"><img id="pf-avatar-preview" alt="待新增的用户头像" hidden><label class="pf-field"><span>头像（可选，本地图片）</span><input id="pf-avatar" type="file" accept="image/png,image/jpeg,image/webp"></label>${button('clear-avatar', '移除', 'pf-small')}</div>
+                  <label class="pf-check"><input id="pf-activate" type="checkbox">新增后切换为当前用户设定</label>
+                </details>
+                <details class="pf-disclosure" id="pf-file-tools"><summary>复制、导入与导出</summary>
+                  <div class="pf-actions">${button('copy', '复制描述')}${button('export', '导出酒馆 JSON')}${button('txt', '导出 TXT')}${button('import', '导入 JSON')}<input id="pf-file" type="file" accept=".json,application/json" hidden></div>
+                </details>
+                <details class="pf-disclosure" id="pf-model-output"><summary>上次模型原始输出</summary><p class="pf-muted">格式异常时，可查看或下载模型已经生成的内容。最多保留 100000 字符。</p><p class="pf-muted" id="pf-raw-info"></p><textarea id="pf-raw-output" rows="5" readonly aria-label="上次模型原始输出"></textarea><div class="pf-actions">${button('download-output', '下载原始输出')}</div></details>
+                <details class="pf-disclosure"><summary id="pf-open-help">使用说明</summary><p class="pf-muted">无头像时会以姓名首字作为头像。JSON 可在酒馆「用户设定管理 → 恢复」中导入，文件内不含头像。草稿随酒馆设定保存，临时头像需在刷新页面后重新选择。</p></details>
+              </div>
+            </div>
+            <div class="pf-panel-footer"><div class="pf-actions">${button('install', '新增到酒馆', 'pf-primary')}${button('save', '保存草稿')}</div></div>
+          </section>
+          <section class="pf-panel pf-drafts" id="pf-draft-section" aria-labelledby="pf-drafts-heading">
+            <div class="pf-section-heading"><div><h3 id="pf-drafts-heading" tabindex="-1">草稿与读取</h3><p>管理保存的版本，或读取已有的酒馆设定。</p></div><small id="pf-draft-count">0/50</small></div>
+            <div class="pf-scroll" id="pf-drafts-scroll">
+              <label class="pf-field"><span>搜索草稿</span><input type="search" id="pf-draft-search" maxlength="120" placeholder="搜索姓名、标签或描述"></label>
+              <div id="pf-drafts"></div>
+              <details class="pf-disclosure" id="pf-existing-tools"><summary>从酒馆读取已有用户设定</summary><select id="pf-existing" aria-label="已有用户设定"></select><div class="pf-actions">${button('load-existing', '读取到编辑器')}${button('refresh', '刷新列表')}</div><p class="pf-muted">读取后可编辑。点击「新增到酒馆」会创建独立设定。</p></details>
+            </div>
+          </section>
+        </main>
+      </div>
+      <footer class="pf-footer"><span class="pf-status" id="pf-status" role="status" aria-live="polite">表单和编辑内容会自动保存。</span><span class="pf-version">v1.9.0</span></footer>
     </section>`;
     for (const group of WORLD_GROUPS) {
         const element = document.createElement('optgroup'); element.label = group.label;
@@ -412,7 +503,7 @@ function initialize() {
         const id = $('detail-jump').value; if (!id) return;
         $('detail-search').value = ''; $('detail-filled').checked = false; filterDetails();
         const target = $('detail-group-' + id); target.open = true;
-        const scroller = $('page-content');
+        const scroller = $('create-scroll');
         scroller.scrollTo({ top: target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop, behavior: 'instant' });
         target.querySelector('summary').focus(); $('detail-jump').value = '';
     });
@@ -425,6 +516,9 @@ function initialize() {
         restoreDetailInputs(); persist();
     });
     for (const part of ['create', 'editor', 'drafts']) on(`nav-${part}`, () => goToPart(part));
+    on('show-editor', () => setEditorView(false));
+    on('show-preview', () => setEditorView(true));
+    $('draft-search').addEventListener('input', renderDrafts);
     on('generate', generate); on('install', installPersona);
     on('template', async () => {
         if (busy) return;
@@ -437,7 +531,7 @@ function initialize() {
             status('已载入中文模板，可编辑后保存，或让 AI 进一步完善。');
         } finally { setBusy(false); }
     });
-    on('new', () => { snapshot(readEditor()); setEditor({}); $('name').value = ''; state.form.name = ''; clearAvatar(); persist(); goToPart('create'); status('已新建，上一份有效内容已存入草稿。'); });
+    on('new', () => { snapshot(readEditor()); setEditor({}); setEditorView(false); $('name').value = ''; state.form.name = ''; clearAvatar(); persist(); goToPart('create', true); status('已新建，上一份有效内容已存入草稿。'); });
     on('save', () => { snapshot(normalizePersona(readEditor())); status('已保存草稿。'); });
     on('refresh', refreshPersonas);
     on('download-output', () => {
@@ -448,7 +542,7 @@ function initialize() {
         const key = $('existing').value; if (!key) throw new Error('请先选择一个用户设定。');
         const power = await powerSettings(); const descriptor = power.persona_descriptions?.[key] || {};
         replaceEditor({ name: power.personas[key], title: descriptor.title || '', description: descriptor.description || '' });
-        $('name').value = power.personas[key]; state.form.name = power.personas[key]; queueSave(); clearAvatar(); revealEditor();
+        $('name').value = power.personas[key]; state.form.name = power.personas[key]; queueSave(); clearAvatar(); setEditorView(false); goToPart('editor', true);
         status('已读取为草稿；新增时会创建另一份用户设定。头像可另行选择。');
     });
     on('copy', async () => {
@@ -465,7 +559,7 @@ function initialize() {
         const items = parseImport(await file.text()); if (!items.length) throw new Error('文件中没有可导入设定。');
         snapshot(readEditor());
         for (const p of items.slice().reverse()) snapshot(p);
-        setEditor(items[0]); clearAvatar(); revealEditor(); status(`已读取${items.length}条设定到草稿（最多保留50条），首条已载入编辑器。尚未新增到酒馆。`);
+        setEditor(items[0]); setEditorView(false); clearAvatar(); revealEditor(); status(`已读取${items.length}条设定到草稿（最多保留50条），首条已载入编辑器。尚未新增到酒馆。`);
     }));
     $('avatar').addEventListener('change', () => guard(async () => {
         const file = $('avatar').files[0]; if (!file) return;
